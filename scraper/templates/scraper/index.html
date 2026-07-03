@@ -1,0 +1,377 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mineração de Eventos - Segurança Pública</title>
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Main Content -->
+        <main class="main-content">
+            <div class="header-section" style="text-align: center;">
+                <div class="brand" style="justify-content: center; margin-bottom: 1rem;">
+                    <span class="brand-icon">🕵️‍♂️</span>
+                    <span class="brand-text">IntelMineração</span>
+                </div>
+                <h1>Busca Direta de Eventos Criminais</h1>
+                <p>Monitore notícias e ocorrências policiais em um período específico.</p>
+            </div>
+
+            <!-- Configuração e Execução de Mineração -->
+            <section class="glass-panel" id="miningConfigPanel">
+                <form id="miningForm" onsubmit="startMining(event)">
+                    
+                    <div class="custom-url-section" style="margin-bottom: 2rem;">
+                        <h3 class="selection-title" style="margin-bottom: 1rem;">Filtro de Período ⏱️</h3>
+                        <div class="form-grid">
+                            <div class="form-field">
+                                <label class="form-label" for="dataInicio">Data/Hora Início</label>
+                                <input type="datetime-local" class="form-input" id="dataInicio" required>
+                            </div>
+                            <div class="form-field">
+                                <label class="form-label" for="dataFim">Data/Hora Fim</label>
+                                <input type="datetime-local" class="form-input" id="dataFim" required>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="custom-url-section" style="margin-bottom: 2rem;">
+                        <h3 class="selection-title" style="margin-bottom: 1rem;">Mineração em Página Única (Personalizada)</h3>
+                        <div class="form-grid">
+                            <div class="form-field" style="grid-column: span 2;">
+                                <label class="form-label" for="customUrl">URL da Página (opcional)</label>
+                                <input type="url" class="form-input" id="customUrl" placeholder="https://exemplo.com/noticias">
+                            </div>
+                        </div>
+                        <p class="section-desc" style="margin-top: 0.5rem; font-size: 0.85rem; color: var(--text-muted);">
+                            Se preenchida, o sistema ignorará as fontes abaixo e fará a varredura exclusivamente nesta URL.
+                        </p>
+                    </div>
+
+                    <!-- Seleção de Portais -->
+                    <div class="portals-selection-header">
+                        <span class="selection-title">Fontes de Notícias ({{ portals|length }})</span>
+                        <button type="button" class="btn-text-action" onclick="toggleSelectAllPortals()">Selecionar Todos</button>
+                    </div>
+                    
+                    <div class="portals-checkbox-grid">
+                        {% for p in portals %}
+                            <label class="portal-checkbox-card">
+                                <input type="checkbox" name="portals" value="{{ p.key }}" class="portal-chk" checked>
+                                <span class="checkbox-custom"></span>
+                                <div class="portal-chk-info">
+                                    <span class="portal-chk-name">{{ p.name }}</span>
+                                    <span class="portal-chk-url">{{ p.url }}</span>
+                                </div>
+                            </label>
+                        {% endfor %}
+                    </div>
+
+                    <!-- Rodapé de Configuração e Envio -->
+                    <div class="mining-footer">
+                        <div class="mining-options">
+                            <label class="toggle-card mini-toggle">
+                                <div class="toggle-label">
+                                    <span class="toggle-title">Simular Coleta</span>
+                                    <span class="toggle-desc">Usa dados fictícios para teste</span>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" id="miningSimulation" checked>
+                                    <span class="slider"></span>
+                                </label>
+                            </label>
+                            <label class="toggle-card mini-toggle">
+                                <div class="toggle-label">
+                                    <span class="toggle-title">Ignorar Cache</span>
+                                    <span class="toggle-desc">Força varredura em tempo real</span>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" id="miningBypassCache" checked>
+                                    <span class="slider"></span>
+                                </label>
+                            </label>
+                        </div>
+                        
+                        <button type="submit" class="btn-scrape btn-pulse-blue" id="btnStartScrape">
+                            <span>Iniciar Busca de Eventos</span>
+                            <span>📡</span>
+                        </button>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Painel de Varredura Ativa (Loading State) -->
+            <section class="glass-panel loading-panel" id="miningLoadingPanel" style="display: none;">
+                <div class="pulse-loader">
+                    <span class="loader-icon">📡</span>
+                </div>
+                <h3 class="loading-text">Mineração em Andamento...</h3>
+                <p class="loading-subtext" id="miningProgressText">Contatando os servidores e filtrando datas...</p>
+                
+                <div class="terminal-container">
+                    <div class="terminal-header">
+                        <span class="terminal-dot red"></span>
+                        <span class="terminal-dot yellow"></span>
+                        <span class="terminal-dot green"></span>
+                        <span class="terminal-title">Scraper Log Console</span>
+                    </div>
+                    <div class="terminal-body" id="terminalLog">
+                        [INIT] Iniciando serviço de mineração...<br>
+                    </div>
+                </div>
+                
+                <div class="timer">Tempo decorrido: <span id="miningElapsedTimer">0.0s</span></div>
+            </section>
+
+            <!-- Artigos Criminais Minados -->
+            <section class="glass-panel" id="minedEventsSection" style="display: none;">
+                <div class="events-section-header">
+                    <h2 class="section-title">Resultados da Busca</h2>
+                    <span class="badge-count" id="minedEventsCount">0 ocorrências</span>
+                </div>
+                <p class="section-desc">Eventos encontrados que correspondem ao período e às palavras-chave criminais.</p>
+
+                <div class="events-grid" id="eventsGrid">
+                    <!-- Cards de matérias serão injetados aqui -->
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODAL DE LEITURA DE MATÉRIA COMPLETA -->
+    <div class="modal-overlay" id="articleModal" onclick="closeArticleModal(event)">
+        <div class="modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div>
+                    <span class="modal-source" id="modalSource">Fonte Portal</span>
+                    <h2 class="modal-title" id="modalTitle">Título do Artigo Completo</h2>
+                    <p class="modal-meta" id="modalMeta">Publicado em: 01/01/2026</p>
+                </div>
+                <button class="btn-close-modal" onclick="closeArticleModal()">✕</button>
+            </div>
+            <div class="modal-body" id="modalContent">
+                <!-- Conteúdo renderizado -->
+            </div>
+            <div class="modal-footer">
+                <a href="" id="modalSourceLink" target="_blank" class="btn-submit-plantao" style="text-decoration:none; display:inline-block; text-align:center; padding: 0.75rem 1.5rem;">Visitar Link de Origem 🔗</a>
+                <button class="btn-finish" style="background: rgba(255,255,255,0.05); border:1px solid var(--panel-border); color: var(--text-primary);" onclick="closeArticleModal()">Fechar Janela</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let miningTimer = null;
+        let selectAllState = true;
+
+        // Preenche datas iniciais (últimos 7 dias)
+        window.addEventListener('DOMContentLoaded', () => {
+            const inicioInput = document.getElementById('dataInicio');
+            const fimInput = document.getElementById('dataFim');
+            if (inicioInput && fimInput) {
+                const now = new Date();
+                const sevenDaysAgo = new Date(now.getTime() - (7 * 24 * 60 * 60 * 1000));
+                
+                // Formata para input datetime-local
+                const formatDatetime = (date) => {
+                    const tzOffset = date.getTimezoneOffset() * 60000; 
+                    return new Date(date.getTime() - tzOffset).toISOString().slice(0, 16);
+                };
+                
+                inicioInput.value = formatDatetime(sevenDaysAgo);
+                fimInput.value = formatDatetime(now);
+            }
+        });
+
+        function toggleSelectAllPortals() {
+            selectAllState = !selectAllState;
+            const checkboxes = document.querySelectorAll('.portal-chk');
+            checkboxes.forEach(chk => chk.checked = selectAllState);
+            const btnAction = document.querySelector('.btn-text-action');
+            btnAction.innerText = selectAllState ? 'Desmarcar Todos' : 'Selecionar Todos';
+        }
+
+        async function startMining(event) {
+            event.preventDefault();
+
+            const checkedPortals = Array.from(document.querySelectorAll('.portal-chk:checked')).map(chk => chk.value);
+            const simulation = document.getElementById('miningSimulation').checked;
+            const bypassCache = document.getElementById('miningBypassCache').checked;
+            
+            const customUrl = document.getElementById('customUrl').value.trim();
+            const dataInicio = document.getElementById('dataInicio').value;
+            const dataFim = document.getElementById('dataFim').value;
+
+            if (!simulation && checkedPortals.length === 0 && !customUrl) {
+                alert('Selecione pelo menos um portal ou insira uma URL personalizada.');
+                return;
+            }
+
+            if (!dataInicio || !dataFim) {
+                alert('Os campos de Data/Hora Início e Fim são obrigatórios.');
+                return;
+            }
+
+            document.getElementById('miningConfigPanel').style.display = 'none';
+            document.getElementById('minedEventsSection').style.display = 'none';
+            document.getElementById('miningLoadingPanel').style.display = 'flex';
+            document.getElementById('eventsGrid').innerHTML = ''; // Limpa resultados anteriores
+            
+            const term = document.getElementById('terminalLog');
+            term.innerHTML = '';
+            appendLog('[INIT] Iniciando busca avançada...', 'success');
+            appendLog(`[FILTRO] Período: ${dataInicio} até ${dataFim}`, 'warning');
+            
+            if (simulation) {
+                appendLog('[CONFIG] Modo de Simulação Ativo', 'info');
+            } else {
+                appendLog('[CRAWL4AI] Inicializando varredura e filtro temporal...', 'info');
+            }
+
+            let seconds = 0;
+            const timerEl = document.getElementById('miningElapsedTimer');
+            timerEl.innerText = '0.0s';
+            
+            if (miningTimer) clearInterval(miningTimer);
+            miningTimer = setInterval(() => {
+                seconds += 0.1;
+                timerEl.innerText = seconds.toFixed(1) + 's';
+            }, 100);
+
+            try {
+                const response = await fetch('/mining/run/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': '{{ csrf_token }}'
+                    },
+                    body: JSON.stringify({
+                        portals: checkedPortals,
+                        simulation: simulation,
+                        bypass_cache: bypassCache,
+                        custom_url: customUrl,
+                        data_inicio: dataInicio,
+                        data_fim: dataFim
+                    })
+                });
+
+                clearInterval(miningTimer);
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    appendLog(`[SUCESSO] Processamento concluído em ${data.execution_time}s!`, 'success');
+                    appendLog(`[REPORT] Foram encontradas ${data.mined_count} ocorrências no período.`, 'success');
+                    
+                    setTimeout(() => {
+                        document.getElementById('miningLoadingPanel').style.display = 'none';
+                        document.getElementById('miningConfigPanel').style.display = 'block';
+                        document.getElementById('minedEventsSection').style.display = 'block';
+                        
+                        const countEl = document.getElementById('minedEventsCount');
+                        countEl.innerText = `${data.new_articles.length} ocorrências`;
+                        
+                        if (data.new_articles.length > 0) {
+                            data.new_articles.forEach(art => insertEventCard(art));
+                        } else {
+                            document.getElementById('eventsGrid').innerHTML = `
+                                <div class="empty-events" style="grid-column: 1 / -1; text-align: center; padding: 2rem;">
+                                    <h3>Nenhuma ocorrência encontrada</h3>
+                                    <p>Tente expandir o período ou selecionar mais fontes.</p>
+                                </div>
+                            `;
+                        }
+                    }, 1000);
+
+                } else {
+                    clearInterval(miningTimer);
+                    appendLog(`[ERRO] Falha na mineração: ${data.error}`, 'error');
+                    setTimeout(() => {
+                        document.getElementById('miningLoadingPanel').style.display = 'none';
+                        document.getElementById('miningConfigPanel').style.display = 'block';
+                        alert('Erro: ' + data.error);
+                    }, 1500);
+                }
+            } catch (err) {
+                clearInterval(miningTimer);
+                appendLog(`[CONEXÃO] Erro de rede: ${err.message}`, 'error');
+                setTimeout(() => {
+                    document.getElementById('miningLoadingPanel').style.display = 'none';
+                    document.getElementById('miningConfigPanel').style.display = 'block';
+                    alert('Erro de conexão com o servidor.');
+                }, 1500);
+            }
+        }
+
+        function appendLog(text, type = 'info') {
+            const term = document.getElementById('terminalLog');
+            const logLine = document.createElement('div');
+            logLine.className = `log-line text-${type}`;
+            const time = new Date().toLocaleTimeString('pt-BR');
+            logLine.innerHTML = `<span class="log-time">[${time}]</span> ${text}`;
+            term.appendChild(logLine);
+            term.scrollTop = term.scrollHeight;
+        }
+
+        function insertEventCard(art) {
+            const grid = document.getElementById('eventsGrid');
+            const card = document.createElement('div');
+            card.className = 'event-card';
+            card.setAttribute('data-id', art.id);
+
+            const tagsHTML = art.palavras_chave_encontradas.map(tag => `<span class="event-tag-pill">${tag}</span>`).join(' ');
+            
+            card.innerHTML = `
+                <div class="event-card-header">
+                    <span class="event-source-badge">${art.fonte}</span>
+                    <span class="event-date">${art.data_publicacao || 'Data Indisponível'}</span>
+                </div>
+                <h3 class="event-card-title">${art.titulo}</h3>
+                <div class="event-tags-container">
+                    ${tagsHTML}
+                </div>
+                <p class="event-snippet">
+                    ${art.conteudo.slice(0, 220)}...
+                </p>
+                <div class="event-card-footer">
+                    <a href="${art.url}" target="_blank" class="btn-view-source">Ver Fonte Original 🌐</a>
+                    <button class="btn-read-article" onclick="viewFullMinedArticle(${art.id})">Ler Matéria Completa 📋</button>
+                </div>
+            `;
+            grid.appendChild(card);
+        }
+
+        async function viewFullMinedArticle(id) {
+            try {
+                const response = await fetch(`/materia/${id}/`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    document.getElementById('modalTitle').innerText = data.titulo;
+                    document.getElementById('modalSource').innerText = data.fonte;
+                    document.getElementById('modalMeta').innerText = `Varredura realizada em: ${data.criado_em} | Publicação original: ${data.data_publicacao || 'Indefinida'}`;
+                    document.getElementById('modalSourceLink').href = data.url;
+                    
+                    if (window.marked) {
+                        document.getElementById('modalContent').innerHTML = marked.parse(data.conteudo);
+                    } else {
+                        document.getElementById('modalContent').innerText = data.conteudo;
+                    }
+                    
+                    document.getElementById('articleModal').classList.add('active');
+                } else {
+                    alert('Erro ao carregar matéria: ' + data.error);
+                }
+            } catch (err) {
+                alert('Erro de conexão ao carregar matéria.');
+            }
+        }
+
+        function closeArticleModal() {
+            document.getElementById('articleModal').classList.remove('active');
+        }
+    </script>
+</body>
+</html>

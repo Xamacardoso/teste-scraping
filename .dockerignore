@@ -1,0 +1,9 @@
+.venv/
+db.sqlite3
+*.log
+__pycache__/
+*.pyc
+.git/
+.github/
+.vscode/
+.gemini/
